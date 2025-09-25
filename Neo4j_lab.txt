@@ -1,0 +1,124 @@
+
+// Cypher Queries for Movie Database Tasks
+
+// Task 1: Basic Node and Relationship Retrieval
+
+// Task 1.1: Retrieve all Person nodes with all properties
+MATCH (p:Person)
+RETURN p;
+
+// Task 1.2: Retrieve only the name property for all Person nodes
+MATCH (p:Person)
+RETURN p.name;
+
+// Task 2: Filtering and Boolean Logic
+
+// Task 2.1: Find Keanu Reeves and return his birth year
+MATCH (p:Person {name: "Keanu Reeves"})
+RETURN p.name, p.born;
+
+// Task 2.2: Find all actors born after 1970
+MATCH (p:Person)
+WHERE p.born > 1970
+RETURN p.name, p.born;
+
+// Task 3: Relationship Traversal
+
+// Task 3.1: Find actors in Apollo 13
+MATCH (p:Person)-[:ACTED_IN]->(m:Movie {title: "Apollo 13"})
+RETURN p.name, m.title;
+
+// Task 3.2: List all movies with their directors
+MATCH (p:Person)-[:DIRECTED]->(m:Movie)
+RETURN m.title, p.name;
+
+// Task 4: Aggregate Functions
+
+// Task 4.1: Count the number of movies each actor has acted in
+MATCH (p:Person)-[:ACTED_IN]->(m:Movie)
+RETURN p.name, COUNT(m) AS movies_count;
+
+// Task 4.2: Find the average number of actors per movie
+MATCH (m:Movie)<-[:ACTED_IN]-(p:Person)
+WITH m, COUNT(p) AS actors_count
+RETURN AVG(actors_count) AS avg_actors_per_movie;
+
+// Task 5: Clauses and Sub-Queries
+
+// Task 5.1: Use WITH to filter movies with more than 5 actors
+MATCH (m:Movie)<-[:ACTED_IN]-(p:Person)
+WITH m, COUNT(p) AS actors_count
+WHERE actors_count > 5
+RETURN m.title, actors_count;
+
+// Task 5.2: Use a sub-query to find actors who have directed at least one movie
+CALL {
+  MATCH (p:Person)-[:DIRECTED]->(m:Movie)
+  RETURN DISTINCT p
+}
+MATCH (p)-[:ACTED_IN]->(:Movie)
+RETURN DISTINCT p.name;
+
+// Task 6: Pattern Matching (Challenge)
+
+// Task 6.1: Find actors who were 30 years old when a 2000s movie they acted in was released
+MATCH (p:Person)-[:ACTED_IN]->(m:Movie)
+WHERE m.released >= 2000 AND m.released < 2010
+  AND (m.released - p.born = 30)
+RETURN p.name, m.title, m.released, p.born;
+
+// Task 6.2: Find pairs of actors who co-starred in 3 or more movies together
+MATCH (a:Person)-[:ACTED_IN]->(m:Movie)<-[:ACTED_IN]-(b:Person)
+WHERE a <> b
+WITH a, b, COUNT(m) AS movies_together
+WHERE movies_together >= 3
+RETURN a.name, b.name, movies_together
+ORDER BY movies_together DESC;
+
+
+// Part 2: Advanced Analysis
+// Centrality + Community Detection
+
+// 1. Centrality: PageRank
+// Run PageRank to identify the most influential nodes in the graph.
+// Project the graph first, then run PageRank
+CALL gds.graph.project(
+  'people-acted-in-movies',
+  'Person',
+  {
+    ACTED_IN: {
+      orientation: 'UNDIRECTED'
+    }
+  }
+);
+
+CALL gds.pageRank.stream('people-acted-in-movies')
+YIELD nodeId, score
+RETURN gds.util.asNode(nodeId).name AS person, score
+ORDER BY score DESC
+LIMIT 10;
+
+// 2. Community Detection: Louvain Modularity
+// Detect communities of actors based on shared movie relationships.
+// Project the graph first, then run Louvain
+CALL gds.graph.project(
+  'people-communities',
+  'Person',
+  {
+    ACTED_IN: {
+      orientation: 'UNDIRECTED'
+    }
+  }
+);
+
+CALL gds.louvain.stream('people-communities')
+YIELD nodeId, communityId
+RETURN gds.util.asNode(nodeId).name AS person, communityId
+ORDER BY communityId, person
+LIMIT 20;
+
+
+
+
+
+
